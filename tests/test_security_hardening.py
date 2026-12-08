@@ -21,6 +21,8 @@ HOSTILE = [
     "@SUM(1,1)",
     "\t=1+1",
     "＝1+1",
+    "   =1+1",
+    "  +cmd|' /C calc'!A0",
 ]
 
 
@@ -33,6 +35,13 @@ class CsvFormulaInjectionTests(unittest.TestCase):
     def test_plain_values_are_unchanged(self):
         for value in ("Admin Portal Login", "https://t.example/login", 200, None, ""):
             self.assertEqual(ld.spreadsheet_safe(value), value)
+
+    def test_leading_whitespace_formula_is_neutralized(self):
+        # LibreOffice trims leading spaces before parsing, so " =1+1" would still
+        # evaluate. The payload must be prefixed despite the leading whitespace.
+        for value in ("   =1+1", "  +cmd|' /C calc'!A0", " \t@SUM(1,1)"):
+            with self.subTest(value=value):
+                self.assertEqual(ld.spreadsheet_safe(value), "'" + value)
 
     def test_export_writes_no_formula_cell(self):
         rows = [{"target": "https://t.example", "url": "https://t.example/login", "status_code": 200,

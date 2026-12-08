@@ -858,7 +858,10 @@ FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r", "\n", "＝", "＋", "－", "
 
 
 def spreadsheet_safe(value: Any) -> Any:
-    if isinstance(value, str) and value.startswith(FORMULA_PREFIXES):
+    # LibreOffice (and some Excel import paths) trims leading whitespace before
+    # parsing a cell, so " =1+1" would still evaluate. Decide on the stripped
+    # value but prefix the original cell so no payload survives the trim.
+    if isinstance(value, str) and value.lstrip().startswith(FORMULA_PREFIXES):
         return "'" + value
     return value
 
