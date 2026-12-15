@@ -52,7 +52,7 @@ except ImportError:  # pragma: no cover - handled at runtime
 
 
 APP_NAME = "Login Panel Discover"
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.0.1"
 
 DEFAULT_WORDLIST_TEXT = """
 /
@@ -849,6 +849,42 @@ def normalize_text(value: str) -> str:
 def clean_title(value: str) -> str:
     value = re.sub(r"\s+", " ", value or "").strip()
     return value[:160] if value else "(sin titulo)"
+
+
+# Titles, URLs and reasons come from the target. Excel/LibreOffice evaluate a
+# CSV cell starting with one of these characters as a formula (HYPERLINK, DDE),
+# so such text cells are prefixed with an apostrophe (OWASP CSV injection).
+FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r", "\n", "＝", "＋", "－", "＠")
+
+
+def spreadsheet_safe(value: Any) -> Any:
+    # LibreOffice (and some Excel import paths) trims leading whitespace before
+    # parsing a cell, so " =1+1" would still evaluate. Decide on the stripped
+    # value but prefix the original cell so no payload survives the trim.
+    if isinstance(value, str) and value.lstrip().startswith(FORMULA_PREFIXES):
+        return "'" + value
+    return value
+
+
+CSV_FIELDS = [
+    "target",
+    "url",
+    "status_code",
+    "title",
+    "confidence",
+    "reason",
+    "final_url",
+    "matched_path",
+    "response_time_ms",
+    "response_length",
+]
+
+
+def write_results_csv(path: str | Path, results: list[dict[str, Any]]) -> None:
+    with open(path, "w", encoding="utf-8-sig", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=CSV_FIELDS)
+        writer.writeheader()
+        writer.writerows({key: spreadsheet_safe(row.get(key, "")) for key in CSV_FIELDS} for row in results)
 
 
 def unique_preserve_order(items: Iterable[str]) -> list[str]:
@@ -2149,22 +2185,7 @@ class LoginDiscoverApp(ctk.CTk if ctk else object):
                 with open(path, "w", encoding="utf-8") as handle:
                     json.dump(self.results, handle, ensure_ascii=False, indent=2)
             else:
-                fieldnames = [
-                    "target",
-                    "url",
-                    "status_code",
-                    "title",
-                    "confidence",
-                    "reason",
-                    "final_url",
-                    "matched_path",
-                    "response_time_ms",
-                    "response_length",
-                ]
-                with open(path, "w", encoding="utf-8-sig", newline="") as handle:
-                    writer = csv.DictWriter(handle, fieldnames=fieldnames)
-                    writer.writeheader()
-                    writer.writerows({key: row.get(key, "") for key in fieldnames} for row in self.results)
+                write_results_csv(path, self.results)
         except OSError as exc:
             messagebox.showerror(APP_NAME, f"No se pudo exportar:\n{exc}")
             return
